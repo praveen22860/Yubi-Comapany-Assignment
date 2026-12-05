@@ -116,11 +116,3 @@ The main bottleneck at 200k bonds is Python schedule generation (about 100 s, ex
 
 A 200k-bond tape is about 230 MB, so stream chunks or shard by ISIN. The stdlib server should be replaced with an authenticated production one.
 
-## AI assistance disclosure
-
-Claude (Anthropic, `claude-sonnet-5-5`) generated the code, tests, benchmarks and the first draft of the documentation. Flaws found in the generated code and how they were fixed:
-
-1. **Quadratic schedule builder.** It rescanned from maturity for every period (~100 bonds/s). Fixed by caching grid dates and walking once; output hashes on 1,500 random schedules matched before and after, and the test ran 18× faster.
-2. **Divide-by-zero.** A 30th→31st stub counts zero days under 30/360. All 93 tests still passed; fuzzing found it. Fixed with a fallback to actual days and a regression test.
-3. **HTTP 500s** from huge integers and null dates, also found by fuzzing. Fixed with type, range and overflow checks.
-4. **Call premium** was applied to the instalment due on the call date. Found in code review. Fixed by paying the instalment at par and applying the premium to the balance, with a test added.
