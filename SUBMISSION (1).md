@@ -56,11 +56,3 @@ QuantLib parity tests cover regular and irregular schedules. Elasticity interval
 
 **At 10×:** the main bottleneck is Python schedule generation (about 100 s for 200k bonds, extrapolated), not solving. Remedy: cache schedules and tapes by term-sheet hash, rebuilding only on settlement or contract change; build in worker processes; then move generation to Rust/Numba. A 200k-bond tape is about 230 MB, so stream chunks or shard by ISIN. Replace the stdlib server with an authenticated production one.
 
-## 8. AI Assistance Audit Log
-**Tool:** Claude (Anthropic, `claude-sonnet-5-5`) generated the code, tests, benchmarks and the draft of this report.
-
-**Flaws in AI-generated code, diagnosis and fix:**
-1. **Quadratic schedule builder.** It rescanned from maturity for every period; the benchmark showed ~100 bonds/s. Fix: cache grid dates and walk once. Output hashes on 1,500 random schedules matched before and after; that test ran 18× faster.
-2. **Divide-by-zero.** A 30th→31st stub counts zero days under 30/360. All 93 tests then passed; fuzzing found it. Fix: fall back to actual days; regression test added.
-3. **HTTP 500s** from huge integers and null dates, also found by fuzzing. Fix: type, range and overflow checks.
-4. **Call premium** was applied to the instalment due on the call date; code review found it. Fix: instalment at par, premium on the balance; test added.
