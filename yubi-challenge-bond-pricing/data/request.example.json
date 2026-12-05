@@ -1,0 +1,6 @@
+{
+  "bond": {"isin": "EXAMPLE-1", "issue_date": "2026-01-15", "maturity_date": "2036-01-15", "coupon_rate": 0.068, "frequency": 2, "day_count": "30/360"},
+  "settlement": "2026-12-04",
+  "clean_price": 99.45,
+  "quantity": 1000
+}

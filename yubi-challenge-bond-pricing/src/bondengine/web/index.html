@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bond Pricing Engine</title>
+<style>
+:root{--bg:#f5f6f4;--card:#fff;--ink:#17201c;--mute:#5d6a64;--line:#dde2de;--accent:#0b6b50;--bar2:#c77d11;--err:#a4262c}
+@media (prefers-color-scheme:dark){:root{--bg:#101412;--card:#181e1b;--ink:#e8ede9;--mute:#9aa8a1;--line:#2b342f;--accent:#4cc79f;--bar2:#e6a23c;--err:#ff8b8f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:20px 16px}
+h1{font-size:20px;margin:0}h2{font-size:14px;margin:0 0 8px}
+p.sub{color:var(--mute);margin:2px 0 16px}
+nav{display:flex;gap:4px;margin-bottom:14px;flex-wrap:wrap}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:6px 14px;border-radius:6px;cursor:pointer}
+button[aria-selected=true],button.go{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600}
+.grid{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:14px}
+@media (max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:14px;overflow-x:auto}
+label{display:block;color:var(--mute);margin:8px 0 2px}
+input,select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px}
+textarea{font:12px/1.4 ui-monospace,monospace;min-height:230px}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.stat{border:1px solid var(--line);border-radius:6px;padding:8px}
+.stat span{display:block;color:var(--mute);font-size:12px}.stat b{font:600 17px ui-monospace,monospace}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+td,th{padding:4px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+td:first-child,th:first-child{text-align:left}
+svg{width:100%;height:auto;display:block}svg text{fill:var(--mute);font-size:11px}
+.err{color:var(--err);min-height:1.5em}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Bond Pricing Engine</h1>
+<p class="sub">Sample instruments, rates and order data are illustrative, not market data.</p>
+<nav>
+<button data-tab="price" aria-selected="true">Price a bond</button>
+<button data-tab="elasticity">Demand elasticity</button>
+<button data-tab="book">Book building</button>
+</nav>
+
+<section id="price" class="grid">
+ <div class="card">
+  <label for="sample">Sample instrument</label><select id="sample"></select>
+  <label for="terms">Term sheet (editable JSON)</label><textarea id="terms" spellcheck="false"></textarea>
+  <label for="settle">Settlement date</label><input id="settle" type="date">
+  <label for="mode">Solve from</label>
+  <select id="mode"><option value="clean_price">Clean price → yield</option><option value="yield">Yield (decimal) → price</option></select>
+  <label for="value">Value</label><input id="value" type="number" step="any" value="100">
+  <label for="qty">Quantity (units)</label><input id="qty" type="number" min="1" step="1" value="1000">
+  <p><button class="go" id="run-price">Price</button></p>
+  <div class="err" id="err-price" role="alert"></div>
+ </div>
+ <div id="out-price"></div>
+</section>
+
+<section id="elasticity" class="grid" hidden>
+ <div class="card">
+  <label for="obs">Observations: price,quantity per line</label><textarea id="obs" spellcheck="false"></textarea>
+  <label for="target">Target quantity</label><input id="target" type="number" step="any" value="5000">
+  <p><button class="go" id="run-elasticity">Estimate</button></p>
+  <div class="err" id="err-elasticity" role="alert"></div>
+ </div>
+ <div id="out-elasticity"></div>
+</section>
+
+<section id="book" class="grid" hidden>
+ <div class="card">
+  <label for="orders">Orders: id,limit price,lots per line</label><textarea id="orders" spellcheck="false"></textarea>
+  <label for="issue">Issue size (lots)</label><input id="issue" type="number" step="1" value="1000">
+  <label for="reserve">Reserve price</label><input id="reserve" type="number" step="any" value="99">
+  <p><button class="go" id="run-book">Build book</button></p>
+  <div class="err" id="err-book" role="alert"></div>
+ </div>
+ <div id="out-book"></div>
+</section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+// All dynamic text goes through textContent: no HTML injection from inputs.
+function el(tag, text, attrs) {
+  const svg = ["svg","rect","path","text","line"].includes(tag);
+  const node = svg ? document.createElementNS("http://www.w3.org/2000/svg", tag) : document.createElement(tag);
+  if (text !== undefined && text !== null) node.textContent = text;
+  for (const k in attrs || {}) node.setAttribute(k, attrs[k]);
+  return node;
+}
+function card(title, child) { const c = el("div", null, {class:"card"}); c.append(el("h2", title), child); return c; }
+function stats(items) {
+  const box = el("div", null, {class:"stats"});
+  for (const [name, value] of items) { const s = el("div", null, {class:"stat"}); s.append(el("span", name), el("b", value)); box.append(s); }
+  return box;
+}
+function table(head, rows) {
+  const t = el("table"), h = el("tr");
+  head.forEach(x => h.append(el("th", x))); t.append(h);
+  rows.forEach(r => { const tr = el("tr"); r.forEach(x => tr.append(el("td", x))); t.append(tr); });
+  return t;
+}
+function lineChart(points, xfmt, yfmt) {
+  const W=640,H=220,L=56,B=24, xs=points.map(p=>p[0]), ys=points.map(p=>p[1]);
+  const x0=Math.min(...xs), x1=Math.max(...xs), y0=Math.min(...ys), y1=Math.max(...ys);
+  const X=v=>L+(v-x0)/(x1-x0||1)*(W-L-10), Y=v=>8+(y1-v)/(y1-y0||1)*(H-B-16);
+  const s=el("svg",null,{viewBox:`0 0 ${W} ${H}`});
+  s.append(el("line",null,{x1:L,x2:W-10,y1:H-B,y2:H-B,stroke:"var(--line)"}));
+  s.append(el("path",null,{d:points.map((p,i)=>(i?"L":"M")+X(p[0])+" "+Y(p[1])).join(""),fill:"none",stroke:"var(--accent)","stroke-width":2}));
+  s.append(el("text",yfmt(y1),{x:0,y:14}), el("text",yfmt(y0),{x:0,y:H-B}), el("text",xfmt(x0),{x:L,y:H-6}), el("text",xfmt(x1),{x:W-10,y:H-6,"text-anchor":"end"}));
+  return s;
+}
+function barChart(rows) {
+  const W=640,H=200,B=22, max=Math.max(...rows.map(r=>r.interest+r.principal))||1, w=(W-10)/rows.length;
+  const s=el("svg",null,{viewBox:`0 0 ${W} ${H}`});
+  rows.forEach((r,i)=>{
+    const hi=r.interest/max*(H-B-16), hp=r.principal/max*(H-B-16);
+    const a=el("rect",null,{x:5+i*w,y:H-B-hi,width:Math.max(w*0.7,1),height:hi,fill:"var(--accent)"});
+    const b=el("rect",null,{x:5+i*w,y:H-B-hi-hp,width:Math.max(w*0.7,1),height:hp,fill:"var(--bar2)"});
+    s.append(a,b);
+  });
+  s.append(el("text",rows[0].payment_date,{x:5,y:H-6}), el("text",rows[rows.length-1].payment_date,{x:W-5,y:H-6,"text-anchor":"end"}), el("text","green: interest · amber: principal",{x:5,y:11}));
+  return s;
+}
+async function post(path, body) {
+  const r = await fetch(path, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error);
+  return data;
+}
+function action(name, fn) {
+  $("run-"+name).addEventListener("click", async () => {
+    $("err-"+name).textContent = "";
+    try { $("out-"+name).replaceChildren(...await fn()); }
+    catch (e) { $("out-"+name).replaceChildren(); $("err-"+name).textContent = e.message; }
+  });
+}
+const lines = id => $(id).value.trim().split("\n").filter(Boolean).map(l => l.split(",").map(x => x.trim()));
+const pct = v => (100*v).toFixed(4)+"%";
+
+action("price", async () => {
+  const body = {bond:JSON.parse($("terms").value), settlement:$("settle").value, quantity:Number($("qty").value)};
+  body[$("mode").value] = Number($("value").value);
+  const r = await post("/api/price", body), q = r.quote;
+  const items = [["Clean price",q.clean_price.toFixed(4)],["Accrued",q.accrued_interest.toFixed(4)],["Dirty price",q.dirty_price.toFixed(4)],
+    ["Yield",pct(q.yield_rate)],["Modified duration",q.modified_duration.toFixed(4)],["Convexity",q.convexity.toFixed(3)],
+    ["DV01 per 100",q.dv01.toFixed(5)],["Cash due",r.settlement_amount]];
+  if (r.yield_to_worst) items.push(["Yield to worst",pct(r.yield_to_worst.yield)],["Worst date",r.yield_to_worst.redemption_date]);
+  if (r.curve) items.push(["Curve model price",r.curve.model_clean_price.toFixed(4)],["Z-spread (bp)",(1e4*r.curve.z_spread).toFixed(1)],["Effective duration",r.curve.effective_duration.toFixed(4)]);
+  if (r.curve_error) $("err-price").textContent = "Curve analytics unavailable: " + r.curve_error;
+  const out = [card("Result", stats(items)),
+    card("Clean price vs yield", lineChart(r.price_yield_curve.map(p=>[p.yield,p.clean]), pct, v=>v.toFixed(2))),
+    card("Remaining cash flows per 100 original face", barChart(r.cashflows))];
+  if (r.curve) out.push(card("Key-rate durations", table(["Pillar (years)","Duration"], r.curve.key_rate_durations.map(k=>[k.years.toFixed(2),k.duration.toFixed(4)]))));
+  out.push(card("Schedule", table(["Payment date","Rate","Interest","Principal"], r.cashflows.map(f=>[f.payment_date,pct(f.rate),f.interest.toFixed(4),f.principal.toFixed(2)]))));
+  return out;
+});
+action("elasticity", async () => {
+  const rows = lines("obs");
+  const r = await post("/api/elasticity", {prices:rows.map(x=>Number(x[0])), quantities:rows.map(x=>Number(x[1])), target_quantity:Number($("target").value)});
+  const items = [["Elasticity",r.elasticity.toFixed(2)],["95% interval",r.ci95[0].toFixed(1)+" to "+r.ci95[1].toFixed(1)],["Std. error",r.std_error.toFixed(2)],["R²",r.r_squared.toFixed(3)],["Observations",r.n]];
+  if (r.target) items.push(["Clearing price",r.target.price.toFixed(4)+(r.target.extrapolated?" (extrapolated)":"")]);
+  const pts = rows.map(x=>[Number(x[0]),Number(x[1])]).sort((a,b)=>a[0]-b[0]);
+  const out = [card("Constant-elasticity fit", stats(items)), card("Observed quantity vs price", lineChart(pts, v=>v.toFixed(2), v=>Math.round(v)))];
+  if (r.warnings.length) out.push(card("Warnings", table(["Warning"], r.warnings.map(w=>[w]))));
+  return out;
+});
+action("book", async () => {
+  const orders = lines("orders").map(x=>({order_id:x[0], price:Number(x[1]), lots:Number(x[2])}));
+  const r = await post("/api/book", {orders, issue_lots:Number($("issue").value), reserve_price:Number($("reserve").value)});
+  return [card("Clearing", stats([["Clearing price",r.clearing_price ?? "none"],["Demand (lots)",r.demand_lots],["Allocated",r.allocated_lots],["Cover",r.cover_ratio.toFixed(2)+"x"]])),
+    card("Allocations", table(["Order","Limit","Requested","Allocated"], orders.map(o=>[o.order_id,o.price,o.lots,r.allocations[o.order_id]]))),
+    card("Demand curve", table(["Price","Cumulative lots"], r.demand_curve.map(d=>[d.price,d.cumulative_lots])))];
+});
+
+document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll("nav button").forEach(x => x.setAttribute("aria-selected", x === b));
+  document.querySelectorAll("section").forEach(s => s.hidden = s.id !== b.dataset.tab);
+  if (!$("out-"+b.dataset.tab).childElementCount) $("run-"+b.dataset.tab).click();
+}));
+fetch("/api/samples").then(r => r.json()).then(s => {
+  s.bonds.forEach((b,i) => $("sample").append(el("option", b.isin, {value:i})));
+  const load = () => { $("terms").value = JSON.stringify(s.bonds[$("sample").value], null, 1); };
+  $("sample").addEventListener("change", () => { load(); $("run-price").click(); });
+  load(); $("settle").value = s.settlement;
+  $("obs").value = s.demand.prices.map((p,i) => p+","+s.demand.quantities[i]).join("\n");
+  $("orders").value = s.orders.map(o => o.order_id+","+o.price+","+o.lots).join("\n");
+  $("run-price").click();
+});
+</script>
+</body>
+</html>

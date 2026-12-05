@@ -1,0 +1,4 @@
+{
+  "note": "Illustrative holiday list for testing roll conventions. NOT an official exchange or RBI calendar.",
+  "holidays": ["2026-12-25", "2027-01-26", "2027-08-16", "2027-10-02", "2027-12-25", "2028-01-26", "2028-08-15", "2028-10-02", "2028-12-25"]
+}

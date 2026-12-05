@@ -1,0 +1,4 @@
+-r requirements.in
+pytest==9.0.2
+hypothesis==6.148.7
+QuantLib==1.39

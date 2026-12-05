@@ -1,0 +1,8 @@
+[
+  {"isin": "DEMO-GSEC-36", "issue_date": "2026-01-15", "maturity_date": "2036-01-15", "coupon_rate": 0.068, "frequency": 2, "day_count": "30/360", "face_value": 100},
+  {"isin": "DEMO-NCD-AMRT", "issue_date": "2026-03-31", "maturity_date": "2031-03-31", "coupon_rate": 0.095, "frequency": 4, "day_count": "ACT/365F", "face_value": 100000, "business_day_roll": "modified_following", "amortization": [["2029-03-31", 30], ["2030-03-31", 30]], "ex_coupon_days": 7},
+  {"isin": "DEMO-CALL-33", "issue_date": "2026-06-10", "maturity_date": "2033-06-10", "coupon_rate": 0.09, "frequency": 1, "day_count": "ACT/ACT-ICMA", "face_value": 1000, "call_schedule": [["2029-06-10", 101], ["2031-06-10", 100]]},
+  {"isin": "DEMO-ZERO-29", "issue_date": "2026-09-01", "maturity_date": "2029-09-01", "coupon_rate": 0, "frequency": 2, "day_count": "30/360", "face_value": 1000},
+  {"isin": "DEMO-FRN-30", "issue_date": "2026-10-20", "maturity_date": "2030-10-20", "floating": true, "spread": 0.0125, "current_fixing": 0.0548, "rate_floor": 0.06, "rate_cap": 0.095, "frequency": 4, "day_count": "ACT/365F", "face_value": 1000},
+  {"isin": "DEMO-STEP-31", "issue_date": "2026-05-05", "maturity_date": "2031-11-05", "coupon_rate": 0.075, "step_coupons": [["2028-11-05", 0.0825], ["2030-05-05", 0.09]], "first_coupon_date": "2027-05-05", "frequency": 2, "day_count": "30E/360", "face_value": 1000}
+]
